@@ -1,0 +1,80 @@
+# IOC Enrichment Pipeline (Offline)
+
+Extracts indicators of compromise from unstructured text (incident notes,
+phishing emails, reports), normalizes and deduplicates them, classifies
+them, and exports a STIX 2.1 bundle plus CSV — fully offline, no DNS or
+reputation lookups, Python 3 standard library only.
+
+**Author:** Mohamed Sabry Hamdan — SOC Analyst L1 candidate, Egypt.
+
+## Problem
+
+Indicators arrive buried in prose, half of them defanged
+(`hxxp://evil[.]com`, `user[@]example.com`), duplicated in different forms,
+and mixed with false positives like version strings (`4.14.4`) and file
+names (`report.pdf`). Analysts clean this up by hand before anything can be
+shared or loaded into a TIP. This pipeline does that cleanup
+deterministically: same input, byte-identical output.
+
+## What it does
+
+- **Refangs** defanged indicators before extraction (`hxxp`, `[.]`, `[@]`,
+  `[dot]`), and can **defang** output for safe sharing.
+- **Extracts** IPv4 addresses (octet-validated), domains, URLs, emails,
+  MD5/SHA-1/SHA-256 hashes (longest-first, so a SHA-256 is never also
+  counted as fragments).
+- **Rejects false positives**: invalid IPs (`999.10.1.1`), version strings,
+  dotted file names.
+- **Deduplicates** across defanged/fanged forms and counts occurrences.
+- **Classifies** IPs: public / private / reserved / RFC 5737 documentation.
+- **Exports STIX 2.1**: one `indicator` object per IOC with STIX patterns
+  (`[ipv4-addr:value = '…']`, `[file:hashes.'SHA-256' = '…']`, …),
+  deterministic UUIDv5 IDs, and structural validation before writing.
+- **Exports CSV** with type, value, defanged form, classification, count.
+
+## Architecture
+
+```
+text files ──► extract.py ──► stix.py ──► indicators.stix.json
+               refang, regex,   STIX 2.1     indicators.csv
+               validate, dedupe bundle + CSV
+```
+
+## How to run
+
+```bash
+PYTHONPATH=src python3 -m ioc_pipeline.cli samples/incident-notes.txt samples/phishing-email.txt --out out/
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+## Sample output (actual run, see EVIDENCE.md)
+
+The two synthetic sample files yield **13 indicators**
+(4 IPv4, 2 domains, 2 URLs, 2 emails, 1 MD5, 1 SHA-1, 1 SHA-256), e.g.:
+
+```text
+indicators extracted: 13 {'domain': 2, 'email': 2, 'ipv4': 4, 'md5': 1, 'sha1': 1, 'sha256': 1, 'url': 2}
+  ipv4    203[.]0[.]113[.]66 [documentation] x2
+  ipv4    10[.]20[.]30[.]40 [private] x1
+  url     hxxps://login-verify[.]example-secure[.]top/auth?ref=991 [n/a] x1
+STIX bundle written: out/indicators.stix.json (13 objects, validation passed)
+```
+
+10 unit tests pass, including STIX structure validation and
+deterministic-output checks.
+
+## Honest limits
+
+- Extraction is regex-based: it will miss obfuscations beyond the handled
+  defang forms and cannot judge whether an indicator is actually malicious
+  — classification is structural (private/public/etc.), not reputational.
+- STIX validation is structural (required fields, pattern shape, unique
+  IDs), not full STIX 2.1 schema validation; timestamps are fixed
+  placeholders, clearly labelled, not observation times.
+- Domain TLD list is a curated subset; exotic TLDs may be missed.
+- Sample data is synthetic (documentation IPs, invented domains, empty-file
+  hashes). No live feed or production data was used.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
