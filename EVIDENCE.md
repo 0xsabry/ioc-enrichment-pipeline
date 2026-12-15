@@ -67,3 +67,26 @@ sha256,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,e3b0c442
 url,http://cdn-update.example-cdn.xyz/payload.bin,hxxp://cdn-update[.]example-cdn[.]xyz/payload[.]bin,n/a,1
 url,https://login-verify.example-secure.top/auth?ref=991,hxxps://login-verify[.]example-secure[.]top/auth?ref=991,n/a,1
 ```
+
+## Real-tool verification (15 Dec 2026)
+
+Screenshots/video in `docs/evidence/` are recordings of a real terminal
+(xterm on Xvfb, scrot/ffmpeg x11grab), not rendered images. The exported
+STIX bundle was parsed by the real `stix2` 3.0.2 library
+(`pip install stix2`, validator in `tools/validate_stix.py`) and queried
+with `jq`:
+
+```bash
+$ PYTHONPATH=src python3 -m ioc_pipeline.cli samples/incident-notes.txt samples/phishing-email.txt --out /tmp/ioc-out
+indicators extracted: 13 {'domain': 2, 'email': 2, 'ipv4': 4, 'md5': 1, 'sha1': 1, 'sha256': 1, 'url': 2}
+STIX bundle written: /tmp/ioc-out/indicators.stix.json (13 objects, validation passed)
+CSV written: /tmp/ioc-out/indicators.csv
+$ python3 tools/validate_stix.py /tmp/ioc-out/indicators.stix.json
+stix2 3.0.2: parsed Bundle with 13 objects
+indicator indicator--e8d9f2bb-19d0-551b-b52b-9e79cef49457 [domain-name:value = 'cdn-update.example-cdn.xyz']
+... (13 indicator lines)
+$ jq -r '.objects[] | [.type, .pattern] | @tsv' /tmp/ioc-out/indicators.stix.json | head -8
+indicator	[domain-name:value = 'cdn-update.example-cdn.xyz']
+...
+```
+Numbers unchanged: 13 indicators, 13 STIX objects, 10 unit tests pass.

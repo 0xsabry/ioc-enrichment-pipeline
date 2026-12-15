@@ -7,6 +7,31 @@ reputation lookups, Python 3 standard library only.
 
 **Author:** Mohamed Sabry Hamdan — SOC Analyst L1 candidate, Egypt.
 
+## Evidence
+
+Screenshots and video recorded from a real terminal running the real
+tools, 15 Dec 2026. Full literal outputs and install commands:
+[EVIDENCE.md](EVIDENCE.md). Video: [demo.mp4](docs/evidence/demo.mp4).
+
+The pipeline CLI on the two sample files (13 indicators extracted):
+
+![Pipeline CLI](docs/evidence/toolkit-real.png)
+
+The exported STIX bundle parsed by the real `stix2` 3.0.2 library
+(`tools/validate_stix.py`) — Bundle with 13 objects:
+
+![Real stix2 validation](docs/evidence/stix2-real.png)
+
+Querying the bundle with `jq` and the CSV export:
+
+![jq query and CSV](docs/evidence/jq-real.png)
+
+![Recorded terminal demo](docs/evidence/demo.gif)
+
+Unit tests (10 passing):
+
+![Unit tests](docs/evidence/tests-real.png)
+
 ## Problem
 
 Indicators arrive buried in prose, half of them defanged
@@ -68,8 +93,9 @@ deterministic-output checks.
 - Extraction is regex-based: it will miss obfuscations beyond the handled
   defang forms and cannot judge whether an indicator is actually malicious
   — classification is structural (private/public/etc.), not reputational.
-- STIX validation is structural (required fields, pattern shape, unique
-  IDs), not full STIX 2.1 schema validation; timestamps are fixed
+- The exporter's own STIX validation is structural (required fields,
+  pattern shape, unique IDs); the bundle was additionally parsed by the
+  real `stix2` 3.0.2 library (13 objects — see Evidence). Timestamps are fixed
   placeholders, clearly labelled, not observation times.
 - Domain TLD list is a curated subset; exotic TLDs may be missed.
 - Sample data is synthetic (documentation IPs, invented domains, empty-file
