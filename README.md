@@ -104,3 +104,33 @@ deterministic-output checks.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+## STIX output example
+
+Running the CLI on the bundled samples writes `out/indicators.stix.json`: a
+STIX 2.1 bundle with one deterministic-ID `indicator` object per extracted
+indicator (13 objects for the two sample files). One object looks like this
+(id and timestamp abbreviated):
+
+```json
+{
+  "type": "indicator",
+  "spec_version": "2.1",
+  "id": "indicator--<deterministic-uuid>",
+  "pattern": "[ipv4-addr:value = '203.0.113.66']",
+  "pattern_type": "stix",
+  "valid_from": "<fixed placeholder timestamp>"
+}
+```
+
+Notes for consumers:
+
+- IDs are deterministic UUIDs and timestamps are fixed placeholders, so
+  re-running on the same input produces a byte-identical bundle — safe to
+  diff in version control.
+- The address above is from the TEST-NET-3 documentation range; sample
+  indicators are synthetic and are not live infrastructure.
+- Validate a bundle before sharing it:
+  `python3 tools/validate_stix.py out/indicators.stix.json`
+  (the validator uses the real `stix2` library and prints the object count).
+- Need a spreadsheet instead? The same run writes `out/indicators.csv` with
+  one row per indicator.
