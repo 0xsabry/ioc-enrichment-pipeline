@@ -97,3 +97,46 @@ revision (sample domains, provenance and `indicator_types` have since
 changed) and `stix2` was not re-run for the revision; the structural
 validator in the pipeline and the unit tests above cover the revised
 export. Numbers unchanged in count: 13 indicators, 13 STIX objects.
+
+## Real-tool re-verification (16 Dec 2026, current v1.1.0 export)
+
+Re-run on the exact current export (commit
+`0dba82bc773c2a4db8454fd6fe1effba73492585`, tag `v1.1.0`) with
+`stix2==3.0.2` installed in an isolated venv. Commands:
+
+```bash
+PYTHONPATH=src python3 -m ioc_pipeline.cli samples/*.txt --out /tmp/ioc-out
+# STIX bundle written: /tmp/ioc-out/indicators.stix.json (13 objects, validation passed)
+python3 tools/validate_stix.py /tmp/ioc-out/indicators.stix.json
+```
+
+Literal output (exit code 0):
+
+```text
+stix2 3.0.2: parsed Bundle with 13 objects
+indicator indicator--0f621d3f-f612-5446-b2fe-f9bc92bd1a6a [domain-name:value = 'cdn-update.example-cdn.example']
+indicator indicator--af9213ea-089b-53f4-9f9e-6b550ed24b4c [domain-name:value = 'login-verify.example-secure.example']
+indicator indicator--4eceef71-dd60-53d8-892b-5438ed9de5c1 [email-addr:value = 'billing@invoice-alerts.example-billing.example']
+indicator indicator--61a951f9-2dcd-5aa4-bf96-fd56ea9acb3d [email-addr:value = 'soc-team@example.org']
+indicator indicator--abe6ffd6-4dc7-5ddb-b3e5-28441bf6f6aa [ipv4-addr:value = '10.20.30.40']
+indicator indicator--349ba0ae-da88-594d-a999-a10b096b729a [ipv4-addr:value = '192.168.1.1']
+indicator indicator--7998cc84-e8e6-5b12-9f0f-acb98b5eda14 [ipv4-addr:value = '198.51.100.23']
+indicator indicator--de20a303-8c36-5c1b-beb9-4a7a179ac54c [ipv4-addr:value = '203.0.113.66']
+indicator indicator--6347315e-4921-576d-a079-cecd8f588190 [file:hashes.'MD5' = 'd41d8cd98f00b204e9800998ecf8427e']
+indicator indicator--552c972a-3edb-5221-ae7f-28772bd6758f [file:hashes.'SHA-1' = 'da39a3ee5e6b4b0d3255bfef95601890afd80709']
+indicator indicator--9db975b5-0dea-50b1-bbe8-8a66e7527056 [file:hashes.'SHA-256' = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']
+indicator indicator--72fb0ef4-3ca4-5676-82ed-7008c84d3439 [url:value = 'http://cdn-update.example-cdn.example/payload.bin']
+indicator indicator--5dd16154-1d43-5bb3-a4b4-221abe0f37bb [url:value = 'https://login-verify.example-secure.example/auth?ref=991']
+```
+
+All 13 objects carry `indicator_types: ["unknown"]` (verified by
+inspecting the exported JSON). Timestamp policy: `created`,
+`modified`, and `valid_from` are the fixed placeholder
+`2026-01-01T00:00:00.000Z` on every object, chosen so identical input
+produces byte-identical output. The placeholder is neither an
+observation time nor a generation time; `valid_from` therefore does
+not assert when an indicator became valid. Any consumer ingesting the
+bundle into a threat-intelligence platform must replace
+`created`/`modified`/`valid_from` with real lifecycle timestamps on
+ingest. Each object states this in its description and
+`x_timestamp_note` property.
