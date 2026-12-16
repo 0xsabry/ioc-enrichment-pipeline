@@ -28,7 +28,7 @@ Querying the bundle with `jq` and the CSV export:
 
 ![Recorded terminal demo](docs/evidence/demo.gif)
 
-Unit tests (10 passing):
+Unit tests (15 passing; screenshot predates the 16 Dec 2026 revision):
 
 ![Unit tests](docs/evidence/tests-real.png)
 
@@ -52,10 +52,30 @@ deterministically: same input, byte-identical output.
   dotted file names.
 - **Deduplicates** across defanged/fanged forms and counts occurrences.
 - **Classifies** IPs: public / private / reserved / RFC 5737 documentation.
+- **Records provenance** for every occurrence: source file, 1-based line
+  number and the original line as excerpt, carried into the CSV
+  `provenance` column and each STIX indicator's description +
+  `x_provenance` custom property.
 - **Exports STIX 2.1**: one `indicator` object per IOC with STIX patterns
   (`[ipv4-addr:value = '…']`, `[file:hashes.'SHA-256' = '…']`, …),
   deterministic UUIDv5 IDs, and structural validation before writing.
-- **Exports CSV** with type, value, defanged form, classification, count.
+  Extraction is unverified (no reputation check), so every indicator is
+  exported as `indicator_types: ["unknown"]` — never
+  `"malicious-activity"`.
+- **Exports CSV** with type, value, defanged form, classification, count
+  and provenance.
+
+### Deterministic IDs and timestamps
+
+Indicator IDs are UUIDv5: `indicator--uuid5(NAMESPACE, "<type>:<value>")`
+with a fixed project namespace constant in `src/ioc_pipeline/stix.py`;
+the bundle ID is `bundle--uuid5(NAMESPACE, "bundle:" + sorted indicator
+IDs)`. Identity depends only on type+value — provenance and occurrence
+counts do not change an ID. `created`/`modified`/`valid_from` use a
+fixed placeholder timestamp (`2026-01-01T00:00:00.000Z`) for
+deterministic, diffable output; it is **not** an observation time and
+**not** the generation time, and is labelled as such in every indicator
+description and the `x_timestamp_note` custom property.
 
 ## Architecture
 
@@ -81,12 +101,14 @@ The two synthetic sample files yield **13 indicators**
 indicators extracted: 13 {'domain': 2, 'email': 2, 'ipv4': 4, 'md5': 1, 'sha1': 1, 'sha256': 1, 'url': 2}
   ipv4    203[.]0[.]113[.]66 [documentation] x2
   ipv4    10[.]20[.]30[.]40 [private] x1
-  url     hxxps://login-verify[.]example-secure[.]top/auth?ref=991 [n/a] x1
+  url     hxxps://login-verify[.]example-secure[.]example/auth?ref=991 [n/a] x1
 STIX bundle written: out/indicators.stix.json (13 objects, validation passed)
 ```
 
-10 unit tests pass, including STIX structure validation and
-deterministic-output checks.
+15 unit tests pass, including STIX structure validation,
+deterministic-output checks, a regression test that no indicator is
+exported as `malicious-activity`, and provenance checks. Sample domains
+use the reserved `.example` TLD.
 
 ## Honest limits
 
@@ -95,8 +117,12 @@ deterministic-output checks.
   — classification is structural (private/public/etc.), not reputational.
 - The exporter's own STIX validation is structural (required fields,
   pattern shape, unique IDs); the bundle was additionally parsed by the
-  real `stix2` 3.0.2 library (13 objects — see Evidence). Timestamps are fixed
-  placeholders, clearly labelled, not observation times.
+  real `stix2` 3.0.2 library (13 objects — see Evidence; `stix2` is an
+  optional verification tool in `tools/validate_stix.py` only — the
+  pipeline itself is standard-library only). Timestamps are a fixed,
+  clearly labelled placeholder, not observation or generation times.
+- Indicators are unverified extractions (`indicator_types: ["unknown"]`):
+  presence in a report does not confirm an indicator is malicious.
 - Domain TLD list is a curated subset; exotic TLDs may be missed.
 - Sample data is synthetic (documentation IPs, invented domains, empty-file
   hashes). No live feed or production data was used.
@@ -104,33 +130,3 @@ deterministic-output checks.
 ## License
 
 MIT — see [LICENSE](LICENSE).
-## STIX output example
-
-Running the CLI on the bundled samples writes `out/indicators.stix.json`: a
-STIX 2.1 bundle with one deterministic-ID `indicator` object per extracted
-indicator (13 objects for the two sample files). One object looks like this
-(id and timestamp abbreviated):
-
-```json
-{
-  "type": "indicator",
-  "spec_version": "2.1",
-  "id": "indicator--<deterministic-uuid>",
-  "pattern": "[ipv4-addr:value = '203.0.113.66']",
-  "pattern_type": "stix",
-  "valid_from": "<fixed placeholder timestamp>"
-}
-```
-
-Notes for consumers:
-
-- IDs are deterministic UUIDs and timestamps are fixed placeholders, so
-  re-running on the same input produces a byte-identical bundle — safe to
-  diff in version control.
-- The address above is from the TEST-NET-3 documentation range; sample
-  indicators are synthetic and are not live infrastructure.
-- Validate a bundle before sharing it:
-  `python3 tools/validate_stix.py out/indicators.stix.json`
-  (the validator uses the real `stix2` library and prints the object count).
-- Need a spreadsheet instead? The same run writes `out/indicators.csv` with
-  one row per indicator.

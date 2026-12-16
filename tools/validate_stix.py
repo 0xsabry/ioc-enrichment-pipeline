@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Validate a STIX bundle with the real stix2 library (pip install stix2).
 
-Usage: python3 tools_validate_stix.py out/indicators.stix.json
+Optional verification tool only: the pipeline itself is stdlib-only and
+does not import stix2. allow_custom=True because indicators carry the
+x_provenance / x_timestamp_note custom properties.
+
+Usage: python3 tools/validate_stix.py out/indicators.stix.json
 """
 import sys
 

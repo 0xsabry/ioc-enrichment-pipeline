@@ -1,9 +1,9 @@
 Incident notes (SYNTHETIC sample data — documentation IPs, invented domains)
 
-The workstation contacted hxxp://cdn-update[.]example-cdn[.]xyz/payload.bin
+The workstation contacted hxxp://cdn-update[.]example-cdn[.]example/payload.bin
 at 02:14 UTC. DNS resolved to 203.0.113.66, and a second stage was fetched
 from 203[.]0[.]113[.]66 again ten minutes later (same host, defanged form).
-A related domain, login-verify.example-secure.top, was seen in the proxy log.
+A related domain, login-verify.example-secure.example, was seen in the proxy log.
 The dropped file hash (SHA-256) was
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 with MD5 d41d8cd98f00b204e9800998ecf8427e recorded by the AV console.

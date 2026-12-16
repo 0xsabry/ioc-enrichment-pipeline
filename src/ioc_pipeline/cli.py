@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from .extract import extract_indicators
+from .extract import extract_indicators, merge_indicators
 from .stix import to_csv, to_stix_bundle, validate_stix_bundle
 
 
@@ -24,9 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=".", help="Output directory (default: .)")
     args = parser.parse_args(argv)
 
-    combined = "\n".join(
-        Path(path).read_text(encoding="utf-8") for path in args.inputs)
-    indicators = extract_indicators(combined)
+    # Extract per file so provenance keeps the real source file and the
+    # line number within that file (not a synthetic joined document).
+    indicators = merge_indicators([
+        extract_indicators(Path(path).read_text(encoding="utf-8"), source=path)
+        for path in args.inputs
+    ])
     bundle = to_stix_bundle(indicators)
     errors = validate_stix_bundle(bundle)
     if errors:

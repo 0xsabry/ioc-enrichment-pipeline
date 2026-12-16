@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from ioc_pipeline.extract import extract_indicators, refang  # noqa: E402
+from ioc_pipeline.extract import extract_indicators, merge_indicators, refang  # noqa: E402
 from ioc_pipeline.stix import to_csv, to_stix_bundle, validate_stix_bundle  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,9 +25,9 @@ class RefangTests(unittest.TestCase):
 
 class ExtractionTests(unittest.TestCase):
     def test_defanged_url_and_domain(self):
-        indicators = extract_indicators("see hxxp://cdn[.]bad-example[.]xyz/a.bin now")
-        self.assertIn("http://cdn.bad-example.xyz/a.bin", by_type(indicators, "url"))
-        self.assertIn("cdn.bad-example.xyz", by_type(indicators, "domain"))
+        indicators = extract_indicators("see hxxp://cdn[.]bad-example[.]example/a.bin now")
+        self.assertIn("http://cdn.bad-example.example/a.bin", by_type(indicators, "url"))
+        self.assertIn("cdn.bad-example.example", by_type(indicators, "domain"))
 
     def test_ip_validation_and_classification(self):
         indicators = extract_indicators(
@@ -67,10 +67,11 @@ class ExtractionTests(unittest.TestCase):
 class SampleAndExportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        text = "\n".join(
-            (ROOT / "samples" / name).read_text(encoding="utf-8")
-            for name in ("incident-notes.txt", "phishing-email.txt"))
-        cls.indicators = extract_indicators(text)
+        cls.indicators = merge_indicators([
+            extract_indicators(
+                (ROOT / "samples" / name).read_text(encoding="utf-8"),
+                source=f"samples/{name}")
+            for name in ("incident-notes.txt", "phishing-email.txt")])
 
     def test_samples_extract_expected_types(self):
         types = {i.type for i in self.indicators}
@@ -88,8 +89,66 @@ class SampleAndExportTests(unittest.TestCase):
 
     def test_csv_shape(self):
         rows = to_csv(self.indicators).strip().splitlines()
-        self.assertEqual(rows[0], "type,value,defanged,classification,occurrences")
+        self.assertEqual(rows[0],
+                         "type,value,defanged,classification,occurrences,provenance")
         self.assertEqual(len(rows), len(self.indicators) + 1)
+
+
+class ProvenanceAndTypeTests(unittest.TestCase):
+    def test_indicator_types_unknown_never_malicious_activity(self):
+        indicators = extract_indicators(
+            "host cdn.bad-example.example ip 203.0.113.9", source="notes.txt")
+        bundle = to_stix_bundle(indicators)
+        for obj in bundle["objects"]:
+            self.assertEqual(obj["indicator_types"], ["unknown"])
+        self.assertNotIn("malicious-activity", str(bundle))
+
+    def test_provenance_source_line_excerpt(self):
+        indicators = extract_indicators(
+            "first line\nsee 203[.]0[.]113[.]9 here\n203.0.113.9 again",
+            source="samples/incident-notes.txt")
+        ip = by_type(indicators, "ipv4")["203.0.113.9"]
+        self.assertEqual(ip.occurrences, 2)
+        self.assertEqual(
+            [(e.source, e.line) for e in ip.provenance],
+            [("samples/incident-notes.txt", 2),
+             ("samples/incident-notes.txt", 3)])
+        self.assertIn("203[.]0[.]113[.]9", ip.provenance[0].excerpt)
+        obj = to_stix_bundle([ip])["objects"][0]
+        self.assertEqual(obj["x_provenance"][0]["source"],
+                         "samples/incident-notes.txt")
+        self.assertEqual(obj["x_provenance"][0]["line"], 2)
+        self.assertIn("samples/incident-notes.txt:2:", obj["description"])
+        self.assertIn("samples/incident-notes.txt:2:", to_csv([ip]))
+
+    def test_merge_across_files_keeps_both_sources(self):
+        merged = merge_indicators([
+            extract_indicators("a.example-secure.example", source="one.txt"),
+            extract_indicators("x a.example-secure.example", source="two.txt"),
+        ])
+        domain = by_type(merged, "domain")["a.example-secure.example"]
+        self.assertEqual(domain.occurrences, 2)
+        self.assertEqual({e.source for e in domain.provenance},
+                         {"one.txt", "two.txt"})
+
+    def test_fixed_placeholder_timestamp_labelled(self):
+        obj = to_stix_bundle(extract_indicators("203.0.113.9"))["objects"][0]
+        self.assertEqual(obj["created"], "2026-01-01T00:00:00.000Z")
+        self.assertEqual(obj["valid_from"], obj["created"])
+        self.assertIn("fixed placeholder", obj["x_timestamp_note"])
+        self.assertIn("not an observation time", obj["description"])
+
+    def test_sample_domains_use_example_tld(self):
+        indicators = merge_indicators([
+            extract_indicators(
+                (ROOT / "samples" / name).read_text(encoding="utf-8"),
+                source=name)
+            for name in ("incident-notes.txt", "phishing-email.txt")])
+        values = " ".join(i.value for i in indicators)
+        for banned in (".xyz", ".top", ".club"):
+            self.assertNotIn(banned, values)
+        self.assertIn("login-verify.example-secure.example",
+                      by_type(indicators, "domain"))
 
 
 if __name__ == "__main__":

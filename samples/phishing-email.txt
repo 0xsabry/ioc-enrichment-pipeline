@@ -1,10 +1,10 @@
 Phishing email sample (SYNTHETIC — invented sender and links)
 
-From: billing[@]invoice-alerts[.]example-billing[.]club
+From: billing[@]invoice-alerts[.]example-billing[.]example
 Subject: Urgent: verify your account
 
 Dear customer, your account will be suspended. Verify now at
-hxxps://login-verify.example-secure.top/auth?ref=991 and confirm the
+hxxps://login-verify.example-secure.example/auth?ref=991 and confirm the
 attachment invoice.docm. A mirror is hosted at 198.51.100.23.
 The attachment SHA-1 was da39a3ee5e6b4b0d3255bfef95601890afd80709.
-Do not reply to billing@invoice-alerts.example-billing.club directly.
+Do not reply to billing@invoice-alerts.example-billing.example directly.

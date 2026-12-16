@@ -18,7 +18,7 @@ _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _DOMAIN = re.compile(
     r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
-    r"(?:com|net|org|io|info|biz|xyz|top|club|online|site|ru|su|cn|tk|ml|ga|cf|"
+    r"(?:com|net|org|io|info|biz|xyz|top|club|online|site|ru|su|cn|tk|ml|ga|cf|example|"
     r"eg|sa|ae|uk|de|fr|nl|me|co|app|dev|gov|edu|mil|int)\b",
     re.IGNORECASE,
 )
@@ -31,14 +31,29 @@ _FILE_EXTENSIONS = {"exe", "dll", "pdf", "docx", "xlsx", "zip", "txt", "log",
                     "ps1", "bat", "sh", "png", "jpg", "csv", "json", "yml"}
 
 
+@dataclass(frozen=True, order=True)
+class Provenance:
+    """Where one occurrence was seen: source file, 1-based line, excerpt.
+
+    The excerpt is the original (still-defanged) source line, stripped and
+    capped at 200 characters. Provenance is evidence for a human reviewer;
+    it does not verify that the indicator is malicious.
+    """
+
+    source: str
+    line: int
+    excerpt: str
+
+
 @dataclass(frozen=True)
 class Indicator:
-    """One normalized indicator."""
+    """One normalized, unverified indicator with provenance."""
 
     type: str            # ipv4 | domain | url | email | md5 | sha1 | sha256
     value: str           # normalized (refanged, lower-cased where apt)
     classification: str  # e.g. public/private/reserved for IPs, else "n/a"
     occurrences: int = 1
+    provenance: tuple[Provenance, ...] = ()
 
     def defanged(self) -> str:
         """Safe-to-share rendering of the indicator."""
@@ -81,35 +96,51 @@ def _is_plausible_domain(value: str) -> bool:
     return len(labels) >= 2 and all(labels)
 
 
-def extract_indicators(text: str) -> list[Indicator]:
+def extract_indicators(text: str, source: str = "<inline>") -> list[Indicator]:
     """Extract, normalize, deduplicate and classify indicators in ``text``.
+
+    ``source`` labels provenance (usually the input file path as given on
+    the command line). Every occurrence records its source file, 1-based
+    line number and the original line as excerpt; identical provenance
+    entries are deduplicated and sorted, so output stays deterministic.
 
     Order of extraction matters: URLs and emails first (their hosts are
     also recorded as domains), hashes longest-first so a SHA-256 is never
-    also counted as MD5/SHA-1 fragments.
+    also counted as MD5/SHA-1 fragments. Extraction is unverified: no
+    reputation or maliciousness judgement is made.
     """
     refanged = refang(text)
-    found: dict[tuple[str, str], int] = {}
+    original_lines = text.splitlines()
+    found: dict[tuple[str, str], dict] = {}
 
-    def add(type_: str, value: str) -> None:
-        found[(type_, value)] = found.get((type_, value), 0) + 1
+    def provenance_at(offset: int) -> Provenance:
+        line_no = refanged.count("\n", 0, offset) + 1
+        excerpt = ""
+        if 1 <= line_no <= len(original_lines):
+            excerpt = original_lines[line_no - 1].strip()[:200]
+        return Provenance(source=source, line=line_no, excerpt=excerpt)
+
+    def add(type_: str, value: str, offset: int) -> None:
+        entry = found.setdefault((type_, value), {"count": 0, "provenance": set()})
+        entry["count"] += 1
+        entry["provenance"].add(provenance_at(offset))
 
     consumed_spans: list[tuple[int, int]] = []
 
     for match in _URL.finditer(refanged):
         url = match.group(0).rstrip(".,;:!?")
-        add("url", url)
+        add("url", url, match.start())
         consumed_spans.append(match.span())
         host = re.sub(r"^https?://", "", url, flags=re.IGNORECASE).split("/")[0]
         host = host.split(":")[0].lower()
         if _IPV4.fullmatch(host):
             if _classify_ip(host):
-                add("ipv4", host)
+                add("ipv4", host, match.start())
         elif _is_plausible_domain(host):
-            add("domain", host)
+            add("domain", host, match.start())
 
     for match in _EMAIL.finditer(refanged):
-        add("email", match.group(0).lower())
+        add("email", match.group(0).lower(), match.start())
         consumed_spans.append(match.span())
 
     hash_spans: list[tuple[int, int]] = []
@@ -117,7 +148,7 @@ def extract_indicators(text: str) -> list[Indicator]:
         for match in pattern.finditer(refanged):
             if any(start <= match.start() < end for start, end in hash_spans):
                 continue
-            add(type_, match.group(0).lower())
+            add(type_, match.group(0).lower(), match.start())
             hash_spans.append(match.span())
 
     for match in _IPV4.finditer(refanged):
@@ -126,17 +157,42 @@ def extract_indicators(text: str) -> list[Indicator]:
         if any(start <= match.start() < end for start, end in consumed_spans):
             continue
         if _classify_ip(value) is not None:
-            add("ipv4", value)
+            add("ipv4", value, match.start())
 
     for match in _DOMAIN.finditer(refanged):
         if any(start <= match.start() < end for start, end in consumed_spans):
             continue
         value = match.group(0).lower().rstrip(".")
         if _is_plausible_domain(value):
-            add("domain", value)
+            add("domain", value, match.start())
 
     indicators = []
-    for (type_, value), count in sorted(found.items()):
+    for (type_, value), entry in sorted(found.items()):
         classification = _classify_ip(value) if type_ == "ipv4" else "n/a"
-        indicators.append(Indicator(type_, value, classification or "n/a", count))
+        indicators.append(Indicator(
+            type_, value, classification or "n/a", entry["count"],
+            tuple(sorted(entry["provenance"])),
+        ))
     return indicators
+
+
+def merge_indicators(groups: list[list[Indicator]]) -> list[Indicator]:
+    """Merge per-file extraction results, summing counts and provenance.
+
+    Provenance entries are deduplicated and sorted by (source, line,
+    excerpt), so merging the same files in the same order is deterministic.
+    """
+    merged: dict[tuple[str, str], dict] = {}
+    for group in groups:
+        for indicator in group:
+            entry = merged.setdefault(
+                (indicator.type, indicator.value),
+                {"classification": indicator.classification, "count": 0,
+                 "provenance": set()})
+            entry["count"] += indicator.occurrences
+            entry["provenance"].update(indicator.provenance)
+    return [
+        Indicator(type_, value, entry["classification"], entry["count"],
+                  tuple(sorted(entry["provenance"])))
+        for (type_, value), entry in sorted(merged.items())
+    ]
