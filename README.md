@@ -87,10 +87,33 @@ text files ──► extract.py ──► stix.py ──► indicators.stix.json
 
 ## How to run
 
+### Install from a checkout
+
+Python 3.10 or newer is required. The application has no runtime dependencies
+and does not make network requests. Install it in an isolated environment:
+
+```bash
+python3 -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+python -m pip install .
+ioc-pipeline samples/incident-notes.txt samples/phishing-email.txt --out out/
+```
+
+The command writes `indicators.stix.json` and `indicators.csv` into `out/`.
+Input files are read locally. CSV provenance excerpts preserve source lines,
+so review output before sharing it if your source reports contain sensitive
+material.
+
+For development without installing the package:
+
 ```bash
 PYTHONPATH=src python3 -m ioc_pipeline.cli samples/incident-notes.txt samples/phishing-email.txt --out out/
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
+
+Run the same suite after installation with `python -m unittest discover -s
+tests -v` from the repository root.
 
 ## Sample output (actual run, see EVIDENCE.md)
 
