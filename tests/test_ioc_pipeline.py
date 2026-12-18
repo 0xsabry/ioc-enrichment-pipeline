@@ -54,6 +54,30 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(ips["8.8.8.8"].classification, "public")
         self.assertEqual(ips["127.0.0.1"].classification, "reserved")
 
+    def test_ipv6_normalization_classification_and_deduplication(self):
+        indicators = extract_indicators(
+            "2001:0db8:0:0::1 and 2001:db8::1, ::1 fd00::1 "
+            "2606:4700:4700::1111 invalid 12345::1"
+        )
+        ips = by_type(indicators, "ipv6")
+        self.assertEqual(ips["2001:db8::1"].occurrences, 2)
+        self.assertEqual(ips["2001:db8::1"].classification, "documentation")
+        self.assertEqual(ips["::1"].classification, "reserved")
+        self.assertEqual(ips["fd00::1"].classification, "private")
+        self.assertEqual(ips["2606:4700:4700::1111"].classification, "public")
+        self.assertNotIn("12345::1", ips)
+
+    def test_ipv6_url_host_is_extracted(self):
+        indicators = extract_indicators("https://[2001:db8::5]:8443/a?q=1")
+        self.assertIn("https://[2001:db8::5]:8443/a?q=1", by_type(indicators, "url"))
+        self.assertIn("2001:db8::5", by_type(indicators, "ipv6"))
+        self.assertEqual(len(by_type(indicators, "ipv4")), 0)
+
+    def test_ipv4_mapped_ipv6_is_not_double_counted_as_ipv4(self):
+        indicators = extract_indicators("::ffff:192.0.2.1")
+        self.assertIn("::ffff:c000:201", by_type(indicators, "ipv6"))
+        self.assertEqual(len(by_type(indicators, "ipv4")), 0)
+
     def test_hash_lengths_not_double_counted(self):
         sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         indicators = extract_indicators(f"hash {sha256} end")
@@ -116,6 +140,15 @@ class SampleAndExportTests(unittest.TestCase):
             pattern,
             "[url:value = 'https://example.com/a\\\\b\\'c']",
         )
+
+    def test_stix_ipv6_pattern(self):
+        indicator = by_type(extract_indicators("2001:db8::1"), "ipv6")["2001:db8::1"]
+        bundle = to_stix_bundle([indicator])
+        self.assertEqual(
+            bundle["objects"][0]["pattern"],
+            "[ipv6-addr:value = '2001:db8::1']",
+        )
+        self.assertEqual(validate_stix_bundle(bundle), [])
 
     def test_csv_shape(self):
         rows = to_csv(self.indicators).strip().splitlines()

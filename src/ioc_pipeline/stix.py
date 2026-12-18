@@ -47,6 +47,7 @@ _TIMESTAMP_NOTE = (
 
 _PATTERN_TEMPLATES = {
     "ipv4": "[ipv4-addr:value = '{value}']",
+    "ipv6": "[ipv6-addr:value = '{value}']",
     "domain": "[domain-name:value = '{value}']",
     "url": "[url:value = '{value}']",
     "email": "[email-addr:value = '{value}']",
