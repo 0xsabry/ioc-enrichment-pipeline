@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ioc-enrichment-pipeline"
-version = "1.1.0"
+version = "1.2.0"
 description = "Offline IOC extraction and deterministic STIX 2.1 and CSV export"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -28,3 +28,4 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
