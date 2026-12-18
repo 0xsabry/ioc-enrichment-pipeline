@@ -34,6 +34,16 @@ class ExtractionTests(unittest.TestCase):
         self.assertIn("http://cdn.bad-example.example/a.bin", by_type(indicators, "url"))
         self.assertIn("cdn.bad-example.example", by_type(indicators, "domain"))
 
+    def test_defanged_url_scheme_is_case_insensitive(self):
+        indicators = extract_indicators(
+            "HTTP://example.com HtTpS://secure.example"
+        )
+        urls = by_type(indicators, "url")
+        self.assertEqual(urls["HTTP://example.com"].defanged(),
+                         "hxxp://example[.]com")
+        self.assertEqual(urls["HtTpS://secure.example"].defanged(),
+                         "hxxps://secure[.]example")
+
     def test_ip_validation_and_classification(self):
         indicators = extract_indicators(
             "bad 999.10.1.1 doc 203.0.113.66 priv 10.0.0.5 pub 8.8.8.8 loop 127.0.0.1")
