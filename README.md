@@ -45,19 +45,21 @@ deterministically: same input, byte-identical output.
 
 - **Refangs** defanged indicators before extraction (`hxxp`, `[.]`, `[@]`,
   `[dot]`), and can **defang** output for safe sharing.
-- **Extracts** IPv4 addresses (octet-validated), domains, URLs, emails,
-  MD5/SHA-1/SHA-256 hashes (longest-first, so a SHA-256 is never also
+- **Extracts** IPv4 addresses (octet-validated), canonical IPv6 addresses
+  (including bracketed URL hosts), domains, URLs, emails, MD5/SHA-1/SHA-256
+  hashes (longest-first, so a SHA-256 is never also
   counted as fragments).
 - **Rejects false positives**: invalid IPs (`999.10.1.1`), version strings,
   dotted file names.
 - **Deduplicates** across defanged/fanged forms and counts occurrences.
-- **Classifies** IPs: public / private / reserved / RFC 5737 documentation.
+- **Classifies** IPs: public / private / reserved / documentation ranges.
 - **Records provenance** for every occurrence: source file, 1-based line
   number and the original line as excerpt, carried into the CSV
   `provenance` column and each STIX indicator's description +
   `x_provenance` custom property.
 - **Exports STIX 2.1**: one `indicator` object per IOC with STIX patterns
-  (`[ipv4-addr:value = '…']`, `[file:hashes.'SHA-256' = '…']`, …),
+  (`[ipv4-addr:value = '…']`, `[ipv6-addr:value = '…']`,
+  `[file:hashes.'SHA-256' = '…']`, …),
   deterministic UUIDv5 IDs, and structural validation before writing.
   Extraction is unverified (no reputation check), so every indicator is
   exported as `indicator_types: ["unknown"]` — never
