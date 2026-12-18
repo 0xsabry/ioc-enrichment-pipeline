@@ -105,6 +105,42 @@ Input files are read locally. CSV provenance excerpts preserve source lines,
 so review output before sharing it if your source reports contain sensitive
 material.
 
+### Optional GitHub advisory lookup
+
+For a CVE already extracted from a report, query GitHub's public [Global
+Security Advisories endpoint](https://docs.github.com/en/rest/security-advisories/global-advisories):
+
+```bash
+ioc-github-advisories CVE-2021-44228
+```
+
+This optional command makes an HTTPS request to GitHub and prints matching
+GHSA IDs, severity, package/version ranges, and advisory links as JSON. It uses
+the public API without a token or additional runtime dependency. The default
+IOC pipeline remains offline; advisory results are reference data and do not
+verify that a scanned system is affected or that an IOC is malicious.
+
+Example from a live API lookup (CVE-2021-44228, checked 2026-12-18):
+
+```json
+{
+  "query": "CVE-2021-44228",
+  "advisories": [
+    {
+      "ghsa_id": "GHSA-jfh8-c2jp-5v3q",
+      "severity": "critical",
+      "summary": "Remote code injection in Log4j",
+      "html_url": "https://github.com/advisories/GHSA-jfh8-c2jp-5v3q"
+    }
+  ]
+}
+```
+
+The integration is MIT-licensed with the rest of this repository. Support:
+[mohamedsabry01144@gmail.com](mailto:mohamedsabry01144@gmail.com).
+GitHub Developer Program registration has not been submitted; the owner must
+review the integration and submit any application himself.
+
 For development without installing the package:
 
 ```bash
