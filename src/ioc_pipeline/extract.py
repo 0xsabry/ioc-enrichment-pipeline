@@ -60,7 +60,15 @@ class Indicator:
 
     def defanged(self) -> str:
         """Safe-to-share rendering of the indicator."""
-        value = self.value.replace("http://", "hxxp://").replace("https://", "hxxps://")
+        value = re.sub(
+            r"^https?://",
+            lambda match: (
+                "hxxps://" if match.group(0).lower().startswith("https")
+                else "hxxp://"
+            ),
+            self.value,
+            flags=re.IGNORECASE,
+        )
         return value.replace(".", "[.]").replace("@", "[@]")
 
 
