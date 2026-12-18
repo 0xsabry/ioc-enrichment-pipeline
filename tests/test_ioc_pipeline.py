@@ -6,7 +6,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from ioc_pipeline.extract import extract_indicators, merge_indicators, refang  # noqa: E402
+from ioc_pipeline.extract import (  # noqa: E402
+    Indicator,
+    extract_indicators,
+    merge_indicators,
+    refang,
+)
 from ioc_pipeline.stix import to_csv, to_stix_bundle, validate_stix_bundle  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,6 +67,8 @@ class ExtractionTests(unittest.TestCase):
         rendered = {i.defanged() for i in indicators}
         self.assertIn("bob[@]example[.]com", rendered)
         self.assertIn("203[.]0[.]113[.]9", rendered)
+        emails = by_type(extract_indicators("Contact o'hara@example.com"), "email")
+        self.assertEqual(set(emails), {"o'hara@example.com"})
 
 
 class SampleAndExportTests(unittest.TestCase):
@@ -86,6 +93,19 @@ class SampleAndExportTests(unittest.TestCase):
         patterns = [o["pattern"] for o in bundle["objects"]]
         self.assertTrue(any("ipv4-addr" in p for p in patterns))
         self.assertTrue(any("SHA-256" in p for p in patterns))
+        email = by_type(extract_indicators("Contact o'hara@example.com"), "email")
+        email_bundle = to_stix_bundle([email["o'hara@example.com"]])
+        self.assertEqual(
+            email_bundle["objects"][0]["pattern"],
+            "[email-addr:value = 'o\\'hara@example.com']",
+        )
+        self.assertEqual(validate_stix_bundle(email_bundle), [])
+        indicator = Indicator("url", "https://example.com/a\\b'c", "n/a")
+        pattern = to_stix_bundle([indicator])["objects"][0]["pattern"]
+        self.assertEqual(
+            pattern,
+            "[url:value = 'https://example.com/a\\\\b\\'c']",
+        )
 
     def test_csv_shape(self):
         rows = to_csv(self.indicators).strip().splitlines()

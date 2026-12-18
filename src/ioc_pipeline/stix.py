@@ -56,6 +56,11 @@ _PATTERN_TEMPLATES = {
 }
 
 
+def _escape_pattern_string(value: str) -> str:
+    """Escape a value for a single-quoted STIX Pattern string constant."""
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
 def indicator_id(indicator: Indicator) -> str:
     digest = uuid.uuid5(_NAMESPACE, f"{indicator.type}:{indicator.value}")
     return f"indicator--{digest}"
@@ -94,7 +99,9 @@ def to_stix_bundle(indicators: list[Indicator]) -> dict:
                 f"{_provenance_text(indicator)}. {_TIMESTAMP_NOTE}"
             ),
             "indicator_types": ["unknown"],
-            "pattern": _PATTERN_TEMPLATES[indicator.type].format(value=indicator.value),
+            "pattern": _PATTERN_TEMPLATES[indicator.type].format(
+                value=_escape_pattern_string(indicator.value)
+            ),
             "pattern_type": "stix",
             "valid_from": _FIXED_PLACEHOLDER_TIME,
             "x_provenance": [

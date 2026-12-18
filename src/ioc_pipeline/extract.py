@@ -14,7 +14,10 @@ import re
 from dataclasses import dataclass
 
 _URL = re.compile(r"https?://[^\s\"'<>)\]]+", re.IGNORECASE)
-_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_EMAIL = re.compile(
+    r"\b[A-Za-z0-9.!#$%&'*+/=?^_`{|}~%-]+@"
+    r"[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+)
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _DOMAIN = re.compile(
     r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
