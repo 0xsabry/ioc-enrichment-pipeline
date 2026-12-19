@@ -49,6 +49,10 @@ deterministically: same input, byte-identical output.
   (including bracketed URL hosts), domains, URLs, emails, MD5/SHA-1/SHA-256
   hashes (longest-first, so a SHA-256 is never also
   counted as fragments).
+- **Normalizes internationalized URL and bare domains** to lower-case IDNA
+  ASCII (A-label) form, so Unicode and punycode host spellings deduplicate.
+- **Normalizes internationalized domains** to lower-case IDNA ASCII (A-label)
+  form so Unicode and punycode host spellings deduplicate consistently.
 - **Rejects false positives**: invalid IPs (`999.10.1.1`), version strings,
   dotted file names.
 - **Deduplicates** across defanged/fanged forms and counts occurrences.
@@ -166,7 +170,7 @@ indicators extracted: 13 {'domain': 2, 'email': 2, 'ipv4': 4, 'md5': 1, 'sha1': 
 STIX bundle written: out/indicators.stix.json (13 objects, validation passed)
 ```
 
-15 unit tests pass, including STIX structure validation,
+27 unit tests pass, including IDNA normalization and STIX structure validation,
 deterministic-output checks, a regression test that no indicator is
 exported as `malicious-activity`, and provenance checks. Sample domains
 use the reserved `.example` TLD.

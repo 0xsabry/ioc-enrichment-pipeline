@@ -73,6 +73,21 @@ class ExtractionTests(unittest.TestCase):
         self.assertIn("2001:db8::5", by_type(indicators, "ipv6"))
         self.assertEqual(len(by_type(indicators, "ipv4")), 0)
 
+    def test_idn_hosts_normalize_and_deduplicate_as_ascii(self):
+        indicators = extract_indicators(
+            "https://bücher.xn--p1ai/path "
+            "https://xn--bcher-kva.xn--p1ai/other "
+            "xn--bcher-kva.xn--p1ai"
+        )
+        domains = by_type(indicators, "domain")
+        self.assertEqual(set(domains), {"xn--bcher-kva.xn--p1ai"})
+        self.assertEqual(domains["xn--bcher-kva.xn--p1ai"].occurrences, 3)
+        self.assertEqual(len(by_type(indicators, "url")), 2)
+
+    def test_malformed_punycode_url_host_is_not_a_domain(self):
+        indicators = extract_indicators("https://xn--.example/path")
+        self.assertEqual(by_type(indicators, "domain"), {})
+
     def test_ipv4_mapped_ipv6_is_not_double_counted_as_ipv4(self):
         indicators = extract_indicators("::ffff:192.0.2.1")
         self.assertIn("::ffff:c000:201", by_type(indicators, "ipv6"))

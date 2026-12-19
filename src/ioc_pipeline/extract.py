@@ -29,7 +29,8 @@ _IPV6_CANDIDATE = re.compile(r"(?<![0-9A-Fa-f:])[0-9A-Fa-f:.]{2,}(?![0-9A-Fa-f:]
 _DOMAIN = re.compile(
     r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
     r"(?:com|net|org|io|info|biz|xyz|top|club|online|site|ru|su|cn|tk|ml|ga|cf|example|"
-    r"eg|sa|ae|uk|de|fr|nl|me|co|app|dev|gov|edu|mil|int)\b",
+    r"eg|sa|ae|uk|de|fr|nl|me|co|app|dev|gov|edu|mil|int|"
+    r"xn--[a-zA-Z0-9-]{2,59})\b",
     re.IGNORECASE,
 )
 _SHA256 = re.compile(r"\b[a-fA-F0-9]{64}\b")
@@ -158,6 +159,21 @@ def _is_plausible_domain(value: str) -> bool:
     return len(labels) >= 2 and all(labels)
 
 
+def _normalize_domain(value: str) -> str | None:
+    """Return a validated, lower-case IDNA ASCII domain or ``None``."""
+    try:
+        normalized = value.rstrip(".").encode("idna").decode("ascii").lower()
+    except (UnicodeError, ValueError):
+        return None
+    labels = normalized.split(".")
+    if (len(normalized) > 253 or len(labels) < 2
+            or any(not label or len(label) > 63
+                   or label.startswith("-") or label.endswith("-")
+                   for label in labels)):
+        return None
+    return normalized
+
+
 def extract_indicators(text: str, source: str = "<inline>") -> list[Indicator]:
     """Extract, normalize, deduplicate and classify indicators in ``text``.
 
@@ -207,7 +223,9 @@ def extract_indicators(text: str, source: str = "<inline>") -> list[Indicator]:
         elif ipv6 := _normalize_ipv6(host):
             add("ipv6", ipv6[0], match.start())
         elif _is_plausible_domain(host):
-            add("domain", host.lower(), match.start())
+            domain = _normalize_domain(host)
+            if domain:
+                add("domain", domain, match.start())
 
     for match in _EMAIL.finditer(refanged):
         add("email", match.group(0).lower(), match.start())
@@ -240,9 +258,11 @@ def extract_indicators(text: str, source: str = "<inline>") -> list[Indicator]:
     for match in _DOMAIN.finditer(refanged):
         if any(start <= match.start() < end for start, end in consumed_spans):
             continue
-        value = match.group(0).lower().rstrip(".")
+        value = match.group(0).rstrip(".")
         if _is_plausible_domain(value):
-            add("domain", value, match.start())
+            domain = _normalize_domain(value)
+            if domain:
+                add("domain", domain, match.start())
 
     indicators = []
     for (type_, value), entry in sorted(found.items()):
